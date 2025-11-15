@@ -1,0 +1,22 @@
+# Credenciales
+
+Esta carpeta se usa para documentar **qué credenciales se necesitan** para cada workflow, **SIN incluir valores reales**.
+
+## ⚠️ IMPORTANTE
+
+**NUNCA subir a GitHub:**
+- API keys
+- Contraseñas
+- Tokens de acceso
+- Credenciales de bases de datos
+- Cualquier información sensible
+
+## ✅ Qué SÍ documentar
+
+Para cada workflow, crear un archivo `.md` que liste:
+- Qué credenciales se necesitan
+- Dónde obtenerlas
+- Qué permisos requieren
+- Cómo configurarlas en n8n
+
+Ejemplo: `credenciales/licitacion-express-ia.md`

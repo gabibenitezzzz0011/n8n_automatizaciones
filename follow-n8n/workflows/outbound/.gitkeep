@@ -1,0 +1,9 @@
+# Workflows Outbound
+
+Esta carpeta contiene workflows relacionados con el envío de información hacia afuera:
+
+- Envíos masivos de emails
+- Notificaciones a clientes
+- Comunicaciones automatizadas
+- Integraciones que envían datos desde Follow hacia otros sistemas
+

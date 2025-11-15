@@ -1,0 +1,35 @@
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Archivos de credenciales (NUNCA subir)
+*.env
+*.key
+*.pem
+*.p12
+secrets/
+credentials.json
+config.json
+
+# Archivos temporales
+*.tmp
+*.log
+*.bak
+
+# Archivos de IDE
+.vscode/
+.idea/
+*.sublime-*
+
+# Node modules (si se usa npm localmente)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Archivos de backup
+*.backup
+*.old
+

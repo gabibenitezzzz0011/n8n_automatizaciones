@@ -1,0 +1,26 @@
+# Casos de Uso
+
+Esta carpeta contiene documentación específica de cada workflow o proceso automatizado.
+
+## Formato de Documentación
+
+Cada caso de uso debe incluir:
+
+1. **Descripción**: Qué problema resuelve el workflow
+2. **Trigger**: Cómo se activa (webhook, schedule, manual)
+3. **Flujo**: Descripción paso a paso del proceso
+4. **Credenciales**: Qué credenciales requiere
+5. **Configuración**: Variables y parámetros necesarios
+6. **Ejemplos**: Casos de uso reales
+7. **Troubleshooting**: Problemas comunes y soluciones
+
+## Ejemplo de Estructura
+
+```
+casos-de-uso/
+├── captura-leads-formulario.md
+├── envio-email-bienvenida.md
+├── sync-crm-hubspot.md
+└── generacion-reportes-diarios.md
+```
+

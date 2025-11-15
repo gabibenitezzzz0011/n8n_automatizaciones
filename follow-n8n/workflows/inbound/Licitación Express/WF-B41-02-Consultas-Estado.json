@@ -1,0 +1,258 @@
+{
+  "name": "B.4.1 - Consultar Estado v2 (CORREGIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "followia/b41/state/:channel/:userId",
+        "options": {
+          "responseCode": 200,
+          "responseMode": "lastNode",
+          "responseContentType": "application/json"
+        }
+      },
+      "name": "Webhook Consulta Estado",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        16,
+        112
+      ],
+      "id": "652b3df9-1429-4710-9ed9-7dd1f73c616f",
+      "webhookId": "d9353edc-1ae1-4ec8-b222-0b5d32f4f2ee"
+    },
+    {
+      "parameters": {
+        "functionCode": "const params = $json.params || {};\nconst query = $json.query || {};\nconst channel = (params.channel || 'whatsapp').toLowerCase();\nconst userId = params.userId;\n\nif (!userId) { throw new Error('Falta userId en la ruta'); }\n\n// Normalizar teléfono\nconst telefonoNormalizado = userId.replace(/[^0-9+]/g, '');\nconst idCarga = query.id_carga;\n\n// Si hay id_carga, buscar key específica, sino buscar todas\nconst redisKey = idCarga \n  ? `transportista:${telefonoNormalizado}:ofertas:${idCarga}`\n  : null;\nconst redisIndexKey = `transportista:${telefonoNormalizado}:ofertas_index`;\n\nreturn [{ \n  redisKey,\n  redisIndexKey,\n  context: { channel, userId, telefono: telefonoNormalizado }, \n  idCarga,\n  incluirHistorial: query.historial === 'true'\n}];"
+      },
+      "name": "Function - Preparar Consulta",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        224,
+        112
+      ],
+      "id": "b1ef766c-22be-4735-ad54-f5d3684e004f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !!$json.redisKey }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - Consulta Específica",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        432,
+        112
+      ],
+      "id": "dedcdade-1682-4c77-abc7-efb1f89657d4"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "get",
+        "propertyName": "ofertaData",
+        "key": "={{ $json.redisKey }}"
+      },
+      "name": "Redis - Obtener Oferta Específica",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -16
+      ],
+      "id": "2669fc4a-6f1d-4122-86c6-0629f5bfe78a",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "smembers",
+        "propertyName": "ofertasIndex",
+        "key": "={{ $json.redisIndexKey }}"
+      },
+      "name": "Redis - Obtener Índice",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        656,
+        208
+      ],
+      "id": "redis-index-query",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const ofertasIndex = $json.ofertasIndex || [];\nconst context = $json.context;\nconst incluirHistorial = $json.incluirHistorial;\n\nif (!Array.isArray(ofertasIndex) || ofertasIndex.length === 0) {\n  return [{\n    data: {},\n    metadata: {\n      timestamp: new Date().toISOString(),\n      total_cargas: 0,\n      historial_completo: incluirHistorial,\n      mensaje: 'No se encontraron ofertas para este transportista'\n    }\n  }];\n}\n\n// Retornar lista de IDs para que se puedan consultar individualmente\nreturn [{\n  data: {\n    ofertas_disponibles: ofertasIndex,\n    mensaje: `Encontramos ${ofertasIndex.length} oferta(s). Consulta cada una usando: /state/${context.channel}/${context.userId}?id_carga=CARGA-XXX`\n  },\n  metadata: {\n    timestamp: new Date().toISOString(),\n    total_cargas: ofertasIndex.length,\n    historial_completo: incluirHistorial\n  }\n}];"
+      },
+      "name": "Function - Responder Múltiples",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        864,
+        208
+      ],
+      "id": "multi-response-001"
+    },
+    {
+      "parameters": {
+        "functionCode": "const ofertaData = JSON.parse($json.ofertaData || '{}');\nconst idCarga = $json.idCarga;\nconst incluirHistorial = $json.incluirHistorial;\n\nif (!ofertaData.id_carga) {\n  return [{\n    data: { \n      error: 'Carga no encontrada', \n      id_carga: idCarga \n    },\n    metadata: {\n      timestamp: new Date().toISOString(),\n      total_cargas: 0\n    }\n  }];\n}\n\nlet data = { [idCarga]: ofertaData };\n\n// Si no incluir historial completo, limitar a últimos 5\nif (!incluirHistorial && ofertaData.historial_acciones) {\n  data[idCarga] = { \n    ...ofertaData, \n    historial_acciones: ofertaData.historial_acciones.slice(0, 5),\n    historial_truncado: ofertaData.historial_acciones.length > 5\n  };\n}\n\nreturn [{ \n  data,\n  metadata: {\n    timestamp: new Date().toISOString(),\n    total_cargas: 1,\n    historial_completo: incluirHistorial\n  }\n}];"
+      },
+      "name": "Function - Responder Consulta Específica",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        832,
+        96
+      ],
+      "id": "eeb76455-d184-45b1-b4d1-97956728a1c9"
+    },
+    {
+      "parameters": {
+        "content": "## 00 – Descripción General (Consulta de Estado)\n**Workflow de solo lectura para consultar el estado de las ofertas B4.1.\n\nPermite al backend/panel ver:\n• el estado de una carga específica de un transportista, o\n• el resumen de todas sus cargas activas.\n\nLee la información desde Redis (estado interno, revisión, datos económicos, historial)\ny devuelve una respuesta JSON limpia.\n\nNo modifica Redis.\nNo llama a Follow GO.\nNo utiliza IA.**\n\n**CORRECCIONES APLICADAS:**\n✅ Implementación de consulta múltiple con SMEMBERS del índice\n✅ Respuestas separadas para consulta específica vs múltiple\n✅ Metadata mejorada con info de truncamiento de historial",
+        "height": 720,
+        "width": 1264,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -208,
+        -256
+      ],
+      "typeVersion": 1,
+      "id": "a0df2866-d885-49e7-9b90-e399fe84c667",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Consulta Específica\n**Ruta: /state/:channel/:userId?id_carga=CARGA-123\n\nRetorna objeto completo de la oferta:\n• id_carga, id_oferta\n• estado actual\n• tarifa_ofertada (de Follow GO)\n• tarifa_transportista (última contraoferta)\n• condicion_pago, anticipo, moneda, país\n• revisión actual\n• historial_acciones (5 últimos o completo)\n\nSi incluirHistorial=true → devuelve historial completo**",
+        "height": 384,
+        "width": 336,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        592,
+        -256
+      ],
+      "typeVersion": 1,
+      "id": "sticky-specific"
+    },
+    {
+      "parameters": {
+        "content": "## Consulta Múltiple\n**Ruta: /state/:channel/:userId\n(sin query param id_carga)\n\n✅ CORRECCIÓN IMPLEMENTADA:\n• Lee índice de ofertas con SMEMBERS\n• Retorna lista de IDs disponibles\n• Usuario puede consultar cada una individualmente\n\nRespuesta:\n{\n  ofertas_disponibles: [\"CARGA-123\", \"CARGA-456\"],\n  mensaje: \"Consulta cada una usando...\"\n}**",
+        "height": 384,
+        "width": 336,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        592,
+        144
+      ],
+      "typeVersion": 1,
+      "id": "sticky-multiple"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Consulta Estado": {
+      "main": [
+        [
+          {
+            "node": "Function - Preparar Consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Preparar Consulta": {
+      "main": [
+        [
+          {
+            "node": "IF - Consulta Específica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Consulta Específica": {
+      "main": [
+        [
+          {
+            "node": "Redis - Obtener Oferta Específica",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis - Obtener Índice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Obtener Oferta Específica": {
+      "main": [
+        [
+          {
+            "node": "Function - Responder Consulta Específica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Obtener Índice": {
+      "main": [
+        [
+          {
+            "node": "Function - Responder Múltiples",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "CORREGIDO-v1",
+  "meta": {
+    "instanceId": "followia-corregido"
+  },
+  "id": "B41-Consulta-CORREGIDO",
+  "tags": [
+    "b4.1",
+    "consulta",
+    "corregido"
+  ]
+}

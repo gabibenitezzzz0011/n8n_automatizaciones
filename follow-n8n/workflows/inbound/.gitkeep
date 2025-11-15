@@ -1,0 +1,9 @@
+# Workflows Inbound
+
+Esta carpeta contiene workflows relacionados con la captura de información entrante:
+
+- Captura de leads desde formularios web
+- Webhooks de entrada
+- Procesamiento de datos de landing pages
+- Integraciones con sistemas externos que envían datos a Follow
+

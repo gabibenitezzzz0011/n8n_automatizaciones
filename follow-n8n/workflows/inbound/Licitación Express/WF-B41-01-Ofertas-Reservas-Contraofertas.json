@@ -1,0 +1,1354 @@
+{
+  "name": "B.4.1 - Ofertas/Reservas/Contraofertas v2 (CORREGIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "followia/b41/:channel",
+        "options": {
+          "responseCode": 200,
+          "responseMode": "lastNode",
+          "responseContentType": "application/json"
+        }
+      },
+      "name": "Webhook Inbound B4.1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        -144
+      ],
+      "id": "901196cf-cecf-4e68-8680-11c5c6740302",
+      "webhookId": "87d02997-833c-4e57-8372-19445a7b5223"
+    },
+    {
+      "parameters": {
+        "functionCode": "const payload = $json.body ?? $json;\nconst channel = ($json.params?.channel || payload.channel || 'whatsapp').toLowerCase();\nconst message = payload.message || payload.entry?.[0]?.changes?.[0]?.value?.messages?.[0] || {};\nconst text = message.text?.body || payload.text || '';\nconst userId = channel === 'telegram'\n  ? String(payload.message?.from?.id || payload.message?.chat?.id)\n  : (message.from || payload.user_id || payload.from || payload.phone);\nif (!userId) {\n  throw new Error('No se pudo resolver el identificador del transportista');\n}\n// Normalizar teléfono para Redis key\nconst telefonoNormalizado = userId.replace(/[^0-9+]/g, '');\nconst keyBase = `transportista:${telefonoNormalizado}`;\nreturn [{\n  context: {\n    channel,\n    userId,\n    telefono: telefonoNormalizado,\n    timestamp: Date.now(),\n    text,\n    raw: payload,\n    convKey: `${keyBase}:conversation`,\n    catalogKey: 'followia:catalogos'\n  }\n}];"
+      },
+      "name": "Function - Normalizar Entrada",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -144
+      ],
+      "id": "38a207ba-88a9-467c-8a70-04ba3b6f0831"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "lpush",
+        "key": "={{ $json.context.convKey }}",
+        "value": "={{ JSON.stringify({ role: 'user', content: $json.context.text, timestamp: $json.context.timestamp }) }}",
+        "options": {
+          "expire": true,
+          "expireTime": 2592000
+        }
+      },
+      "name": "Redis - Registrar Conversación",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        128,
+        -144
+      ],
+      "id": "0b6e71f8-43b7-4f37-a3ea-895542689192",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/moneda/listado' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Monedas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -240
+      ],
+      "id": "http-monedas-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/pais/listado' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Países",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -160
+      ],
+      "id": "http-paises-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/enumeraciones/forma-pago' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Formas Pago",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -80
+      ],
+      "id": "http-forma-pago-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/enumeraciones/modalidad-pago' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Modalidad Pago",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        80
+      ],
+      "id": "http-modalidad-pago-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/enumeraciones/estado-carga' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Estados Carga",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "id": "http-estado-carga-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/enumeraciones/estado-contra-oferta' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Estados Contraoferta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        240
+      ],
+      "id": "http-estado-contraoferta-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/enumeraciones/motivo-rechazo-oferta' }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Obtener Motivos Rechazo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        320
+      ],
+      "id": "http-motivo-rechazo-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/usuario/buscarPorTelefono?telefono=' + $json.context.telefono }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Buscar Usuario",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ],
+      "id": "http-usuario-001"
+    },
+    {
+      "parameters": {
+        "functionCode": "const context = $items('Function - Normalizar Entrada')[0].json.context;\nconst usuarioResp = $items('HTTP - Buscar Usuario')[0]?.json || {};\nconst monedasResp = $items('HTTP - Obtener Monedas')[0]?.json || {};\nconst paisesResp = $items('HTTP - Obtener Países')[0]?.json || {};\nconst formaPagoResp = $items('HTTP - Obtener Formas Pago')[0]?.json || {};\nconst modalidadPagoResp = $items('HTTP - Obtener Modalidad Pago')[0]?.json || {};\nconst estadoCargaResp = $items('HTTP - Obtener Estados Carga')[0]?.json || {};\nconst estadoContraofertaResp = $items('HTTP - Obtener Estados Contraoferta')[0]?.json || {};\nconst motivoRechazoResp = $items('HTTP - Obtener Motivos Rechazo')[0]?.json || {};\n\n// Extraer información del usuario\nconst usuario = usuarioResp.data || usuarioResp.usuario || usuarioResp || null;\nconst idUsuario = usuario?.id || usuario?.idUsuario || null;\nconst nombreUsuario = usuario?.nombre || usuario?.empresa || usuario?.razonSocial || null;\n\n// Extraer arrays de las respuestas (pueden venir en data o directamente)\nconst monedas = Array.isArray(monedasResp) ? monedasResp : (monedasResp.data || monedasResp.monedas || []);\nconst paises = Array.isArray(paisesResp) ? paisesResp : (paisesResp.data || paisesResp.paises || []);\nconst formasPago = Array.isArray(formaPagoResp) ? formaPagoResp : (formaPagoResp.data || formaPagoResp.formasPago || []);\nconst modalidadesPago = Array.isArray(modalidadPagoResp) ? modalidadPagoResp : (modalidadPagoResp.data || modalidadPagoResp.modalidadesPago || []);\nconst estadosCarga = Array.isArray(estadoCargaResp) ? estadoCargaResp : (estadoCargaResp.data || estadoCargaResp.estadosCarga || []);\nconst estadosContraoferta = Array.isArray(estadoContraofertaResp) ? estadoContraofertaResp : (estadoContraofertaResp.data || estadoContraofertaResp.estadosContraoferta || []);\nconst motivosRechazo = Array.isArray(motivoRechazoResp) ? motivoRechazoResp : (motivoRechazoResp.data || motivoRechazoResp.motivosRechazo || []);\n\n// Extraer códigos si vienen como objetos\nconst monedasList = monedas.map(m => typeof m === 'string' ? m : (m.codigo || m.id || m.nombre || m)).filter(Boolean);\nconst paisesList = paises.map(p => typeof p === 'string' ? p : (p.codigo || p.id || p.iso || p.nombre || p)).filter(Boolean);\nconst formasPagoList = formasPago.map(f => typeof f === 'string' ? f : (f.codigo || f.id || f.nombre || f)).filter(Boolean);\nconst modalidadesPagoList = modalidadesPago.map(m => typeof m === 'string' ? m : (m.codigo || m.id || m.nombre || m)).filter(Boolean);\nconst estadosCargaList = estadosCarga.map(e => typeof e === 'string' ? e : (e.codigo || e.id || e.nombre || e)).filter(Boolean);\nconst estadosContraofertaList = estadosContraoferta.map(e => typeof e === 'string' ? e : (e.codigo || e.id || e.nombre || e)).filter(Boolean);\nconst motivosRechazoList = motivosRechazo.map(m => typeof m === 'string' ? m : (m.codigo || m.id || m.nombre || m)).filter(Boolean);\n\nconst catalogosObtenidos = monedasList.length > 0 || paisesList.length > 0 || formasPagoList.length > 0;\n\nif (!catalogosObtenidos) {\n  console.warn('⚠️ No se pudieron obtener catálogos de Follow GO. Usando defaults.');\n}\n\nconst defaults = {\n  condicionesPago: ['contado','a_descarga','anticipo_mas_saldo','transferencia_72h'],\n  monedas: ['ARS','USD','BRL','CLP'],\n  paisesPago: ['AR','UY','BR','CL'],\n  modalidadesPago: ['directo','consolidado'],\n  estadosCarga: ['abierta','reservada_pendiente_confirmacion','contraoferta_pendiente_revision','rechazada_por_transportista','asignada','cerrada'],\n  estadosContraoferta: ['pendiente','aceptada','rechazada'],\n  motivosRechazo: ['precio','disponibilidad','ruta','otro'],\n  estadosPermitidos: {\n    reservar: 'reservada_pendiente_confirmacion',\n    contraoferta: 'contraoferta_pendiente_revision',\n    rechazar: 'rechazada_por_transportista'\n  }\n};\n\nconst normalizeList = (value, fallback) => Array.isArray(value) && value.length ? value : fallback;\n\nconst catalogs = {\n  condicionesPago: normalizeList(formasPagoList, defaults.condicionesPago),\n  monedas: normalizeList(monedasList, defaults.monedas),\n  paisesPago: normalizeList(paisesList, defaults.paisesPago),\n  modalidadesPago: normalizeList(modalidadesPagoList, defaults.modalidadesPago),\n  estadosCarga: normalizeList(estadosCargaList, defaults.estadosCarga),\n  estadosContraoferta: normalizeList(estadosContraofertaList, defaults.estadosContraoferta),\n  motivosRechazo: normalizeList(motivosRechazoList, defaults.motivosRechazo),\n  estadosPermitidos: defaults.estadosPermitidos,\n  fuenteCatalogos: catalogosObtenidos ? 'Follow GO API' : 'Defaults locales'\n};\n\n// Agregar información del usuario al contexto\nconst contextConUsuario = {\n  ...context,\n  idUsuario: idUsuario || context.userId,\n  nombreUsuario: nombreUsuario || null,\n  usuarioEncontrado: !!usuario\n};\n\nreturn [{ context: contextConUsuario, catalogs, usuario }];"
+      },
+      "name": "Function - Consolidar Catálogos",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        608,
+        -160
+      ],
+      "id": "function-consolidar-catalogos-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "jsonParameters": true,
+        "queryParametersJson": "=[{\"name\":\"key\",\"value\":\"{{$env.GOOGLE_GENAI_API_KEY}}\"}]",
+        "options": {
+          "body": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        {\n          \"text\": `Eres un coordinador experto de marketplace de transporte. Tu tarea es analizar el mensaje del transportista y extraer información estructurada.\n\n## REGLAS CRÍTICAS PARA CONTRAOFERTAS:\n\n1. Si la acción es \"contraoferta\" o \"recontraoferta\", estos campos son OBLIGATORIOS:\n   - tarifa_propuesta: número válido mayor que 0\n   - condicion_pago: debe ser uno de estos valores: ${$json.catalogs.condicionesPago.join(', ')}\n   - moneda_pago: debe ser uno de estos valores: ${$json.catalogs.monedas.join(', ')}\n   - pais_pago: debe ser uno de estos códigos: ${$json.catalogs.paisesPago.join(', ')}\n\n2. Si condicion_pago contiene \"anticipo\", el campo anticipo_porcentaje es OBLIGATORIO (entre 1 y 99).\n\n3. Si falta algún campo obligatorio para una contraoferta, debes:\n   - Cambiar la acción a \"solicitar_datos\"\n   - Listar en \"campos_faltantes\" qué información necesitas\n   - Generar un \"mensaje_solicitud\" amigable pidiendo esos datos\n\n## INTENCIONES DISPONIBLES:\n\n- informacion_oferta: Consultar información de una oferta específica\n- consultar_multiples_ofertas: Listar todas las ofertas activas del transportista\n- aceptar_oferta (reservar): Aceptar una oferta\n- contraoferta: Enviar contraoferta\n- recontraoferta: Enviar re-contraoferta\n- rechazar_oferta: Rechazar una oferta\n\n## MENSAJE DEL TRANSPORTISTA:\n\n\"${$json.context.text}\"\n\n## RESPUESTA REQUERIDA:\n\nDevuelve SOLO un objeto JSON válido (sin markdown, sin explicaciones) con esta estructura:\n\n{\n  \"accion\": \"informacion_oferta|consultar_multiples_ofertas|reservar|contraoferta|recontraoferta|rechazar|solicitar_datos\",\n  \"id_carga\": \"ID de la carga mencionada\",\n  \"id_oferta\": \"ID de la oferta si se menciona\",\n  \"tarifa_propuesta\": número o null,\n  \"condicion_pago\": \"valor del catálogo o null\",\n  \"anticipo_porcentaje\": número entre 1-99 o null,\n  \"moneda_pago\": \"código de moneda o null\",\n  \"pais_pago\": \"código de país o null\",\n  \"observaciones\": \"comentarios adicionales del transportista\",\n  \"id_transportista\": \"${$json.context.userId}\",\n  \"motivo_rechazo\": \"razón si es rechazo\",\n  \"campos_faltantes\": [\"lista de campos que faltan\"],\n  \"mensaje_solicitud\": \"mensaje para pedir datos faltantes\"\n}\n\nSi todos los datos están completos, no incluyas campos_faltantes ni mensaje_solicitud.`\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.2,\n    \"topK\": 40,\n    \"topP\": 0.95,\n    \"maxOutputTokens\": 1024\n  }\n}"
+        }
+      },
+      "name": "Gemini - Analizar Intención",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        -160
+      ],
+      "id": "685d95a8-f787-4cbc-b49f-0460ac986d57"
+    },
+    {
+      "parameters": {
+        "functionCode": "const raw = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet intent;\ntry {\n  const cleanJson = raw.replace(/```json\\n?|```\\n?/g, '').trim();\n  intent = JSON.parse(cleanJson);\n} catch(e) {\n  console.error('Error parseando JSON del LLM:', raw);\n  throw new Error('LLM no devolvió JSON válido: ' + raw);\n}\nif (!intent.accion) { intent.accion = 'consultar'; }\n\nconst upstream = $items('Function - Catálogos')[0].json;\nreturn [{ context: upstream.context, catalogs: upstream.catalogs, intent }];"
+      },
+      "name": "Function - Parsear Intención",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -160
+      ],
+      "id": "bfbb1973-fbb5-44b6-b64a-a195330fade5"
+    },
+    {
+      "parameters": {
+        "functionCode": "// VALIDACIÓN TEMPRANA DE CATÁLOGOS - CRÍTICO\nconst intent = $json.intent;\nconst catalogs = $json.catalogs;\nconst accion = intent.accion;\n\n// Solo validar si es contraoferta o recontraoferta\nif (['contraoferta', 'recontraoferta'].includes(accion)) {\n  const errores = [];\n  \n  // Validar campos obligatorios\n  if (!intent.tarifa_propuesta || intent.tarifa_propuesta <= 0) {\n    errores.push('tarifa_propuesta debe ser un número mayor que 0');\n  }\n  \n  if (!intent.condicion_pago || !catalogs.condicionesPago.includes(intent.condicion_pago)) {\n    errores.push(`condicion_pago debe ser uno de: ${catalogs.condicionesPago.join(', ')}`);\n  }\n  \n  if (!intent.moneda_pago || !catalogs.monedas.includes(intent.moneda_pago)) {\n    errores.push(`moneda_pago debe ser uno de: ${catalogs.monedas.join(', ')}`);\n  }\n  \n  if (!intent.pais_pago || !catalogs.paisesPago.includes(intent.pais_pago)) {\n    errores.push(`pais_pago debe ser uno de: ${catalogs.paisesPago.join(', ')}`);\n  }\n  \n  // Si condición incluye anticipo, validar porcentaje\n  if (intent.condicion_pago && intent.condicion_pago.includes('anticipo')) {\n    if (!intent.anticipo_porcentaje || intent.anticipo_porcentaje < 1 || intent.anticipo_porcentaje > 99) {\n      errores.push('anticipo_porcentaje debe estar entre 1 y 99 cuando la condición de pago incluye anticipo');\n    }\n  }\n  \n  if (errores.length > 0) {\n    return [{\n      context: $json.context,\n      responseMessage: `Para registrar tu contraoferta necesito que corrijas lo siguiente:\\n\\n${errores.join('\\n')}`,\n      halt: true,\n      accion: 'validacion_fallida',\n      validado: false\n    }];\n  }\n}\n\n// Validación OK\nreturn [{\n  context: $json.context,\n  catalogs: $json.catalogs,\n  intent: $json.intent,\n  validado: true\n}];"
+      },
+      "name": "Function - Validar Datos Completos",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        -160
+      ],
+      "id": "validation-node-001"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.intent.accion }}",
+              "value2": "solicitar_datos"
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Solicitar Datos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        -160
+      ],
+      "id": "c9a0736d-558e-4ef5-82b8-d6ef1b5a5d02"
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{\n  context: $json.context,\n  responseMessage: $json.intent.mensaje_solicitud || 'Necesito más información para procesar tu contraoferta.',\n  camposFaltantes: $json.intent.campos_faltantes || [],\n  halt: true,\n  accion: 'solicitar_datos'\n}];"
+      },
+      "name": "Function - Responder Solicitud Datos",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        -304
+      ],
+      "id": "da4d57a3-9826-4021-ae13-23c445f92836"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.intent.accion }}",
+              "value2": "consultar_multiples_ofertas"
+            }
+          ]
+        }
+      },
+      "name": "IF - Consultar Múltiples Ofertas",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        -32
+      ],
+      "id": "a6d9cf65-d869-449d-baab-8ce1a4cf0845"
+    },
+    {
+      "parameters": {
+        "functionCode": "const telefono = $json.context.telefono;\nconst pattern = `transportista:${telefono}:ofertas:*`;\n\nreturn [{\n  context: $json.context,\n  catalogs: $json.catalogs,\n  intent: $json.intent,\n  redisPattern: pattern,\n  accion: 'consultar_multiples_ofertas'\n}];"
+      },
+      "name": "Function - Preparar Consulta Múltiple",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        -48
+      ],
+      "id": "e78026e8-72c1-4e21-8a8a-e7e556d68f82"
+    },
+    {
+      "parameters": {
+        "functionCode": "const context = $json.context;\nreturn [{\n  context,\n  responseMessage: 'Para consultar tus ofertas, por favor indica el ID de la carga específica (ej: CARGA-123). Si no recuerdas el ID, puedes preguntar por una oferta mencionando detalles como origen, destino o fecha.',\n  halt: true,\n  accion: 'consultar_multiples_ofertas'\n}];"
+      },
+      "name": "Function - Simplificar Consulta Múltiple",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2544,
+        -48
+      ],
+      "id": "5408c9a2-90c7-49b4-876e-3ab5b0be98cd"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.intent.id_carga || '' }}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "name": "IF - Falta ID de carga",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        560
+      ],
+      "id": "95da6f41-53f1-4217-9cc3-88137ab783cf"
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{\n  context: $json.context,\n  responseMessage: 'Necesito que me indiques el identificador de la carga u oferta para continuar (ej: CARGA-123).',\n  halt: true,\n  accion: 'solicitar_id'\n}];"
+      },
+      "name": "Function - Solicitar ID",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2272,
+        432
+      ],
+      "id": "15a8f007-de11-405f-8fb5-991d2cb23189"
+    },
+    {
+      "parameters": {
+        "functionCode": "const intent = $json.intent;\nconst loadId = intent.id_carga;\nconst offerId = intent.id_oferta || loadId;\nconst telefono = $json.context.telefono;\nconst redisKey = `transportista:${telefono}:ofertas:${loadId}`;\nconst accion = intent.accion || 'consultar';\n\n// CONSULTAR/INFORMACION - no modifica estado\nif (accion === 'informacion_oferta' || accion === 'consultar') {\n  return [{\n    context: $json.context,\n    redisKey,\n    intent,\n    accion: 'consultar',\n    followPayload: null,\n    soloConsulta: true\n  }];\n}\n\n// Para otras acciones, preparar payload base\n// Usar idUsuario del contexto si está disponible (viene de la consulta de usuario)\nconst idTransportista = $json.context.idUsuario || intent.id_transportista || $json.context.userId;\nconst base = {\n  id_carga: loadId,\n  id_oferta: offerId,\n  id_transportista: idTransportista,\n  updated_at: new Date($json.context.timestamp).toISOString()\n};\n\nlet estadoInterno = 'abierta';\nlet followPayload = null;\n\n// CONTRAOFERTA o RECONTRAOFERTA\nif (['contraoferta','recontraoferta'].includes(accion)) {\n  estadoInterno = 'contraoferta_pendiente';\n  \n  followPayload = {\n    ...base,\n    estado_reserva: 'contraoferta_pendiente_revision',\n    tarifa_propuesta: intent.tarifa_propuesta,\n    condicion_pago: intent.condicion_pago,\n    anticipo_porcentaje: intent.anticipo_porcentaje || 0,\n    moneda_pago: intent.moneda_pago,\n    pais_pago: intent.pais_pago,\n    observaciones: intent.observaciones || `${accion === 'recontraoferta' ? 'Re-c' : 'C'}ontraoferta registrada`\n  };\n}\n\n// RESERVAR\nif (accion === 'reservar') {\n  estadoInterno = 'reservada_pendiente';\n  \n  followPayload = {\n    ...base,\n    estado_reserva: 'reservada_pendiente_confirmacion',\n    tarifa_propuesta: intent.tarifa_propuesta || null,\n    condicion_pago: intent.condicion_pago || 'a_descarga',\n    anticipo_porcentaje: intent.anticipo_porcentaje || 0,\n    moneda_pago: intent.moneda_pago || 'ARS',\n    pais_pago: intent.pais_pago || 'AR',\n    observaciones: 'Reserva registrada, pendiente de confirmación del dador'\n  };\n}\n\n// RECHAZAR\nif (accion === 'rechazar') {\n  estadoInterno = 'rechazada';\n  \n  followPayload = {\n    ...base,\n    estado_reserva: 'rechazada_por_transportista',\n    motivo_rechazo: intent.motivo_rechazo || 'Transportista rechazó la oferta'\n  };\n}\n\nreturn [{\n  context: $json.context,\n  redisKey,\n  intent,\n  followPayload,\n  accion,\n  estadoInterno,\n  soloConsulta: false\n}];"
+      },
+      "name": "Function - Preparar Actualización",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        688
+      ],
+      "id": "613334be-abcc-411d-bee1-7af0403f1da6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !$json.soloConsulta }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Acción que Modifica?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2528,
+        688
+      ],
+      "id": "if-accion-modifica-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/carga/' + $json.intent.id_carga }}",
+        "allowUnauthorizedCerts": true,
+        "options": {
+          "ignoreResponseCode": false,
+          "timeout": 5000
+        }
+      },
+      "name": "HTTP - Consultar Carga",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        2752,
+        688
+      ],
+      "id": "http-consultar-carga-001"
+    },
+    {
+      "parameters": {
+        "functionCode": "const cargaResp = $json.json || $json || {};\nconst carga = cargaResp.data || cargaResp.carga || cargaResp || null;\nconst intent = $items('Function - Preparar Actualización')[0].json.intent;\nconst context = $items('Function - Preparar Actualización')[0].json.context;\n\n// Validar que la carga existe\nif (!carga || !carga.id) {\n  return [{\n    context,\n    intent,\n    responseMessage: `No se encontró la carga ${intent.id_carga}. Por favor verifica el ID e intenta nuevamente.`,\n    halt: true,\n    error: 'carga_no_encontrada'\n  }];\n}\n\n// Validar que la carga está en un estado negociable\nconst estadosNoNegociables = ['asignada', 'cerrada', 'cancelada', 'completada'];\nif (carga.estado && estadosNoNegociables.includes(carga.estado.toLowerCase())) {\n  return [{\n    context,\n    intent,\n    carga,\n    responseMessage: `La carga ${intent.id_carga} ya está en estado ${carga.estado} y no puede ser modificada.`,\n    halt: true,\n    error: 'carga_no_negociable'\n  }];\n}\n\n// Carga válida, continuar con el flujo\nreturn [{\n  ...$items('Function - Preparar Actualización')[0].json,\n  carga,\n  cargaValida: true\n}];"
+      },
+      "name": "Function - Validar Carga",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2976,
+        688
+      ],
+      "id": "function-validar-carga-001"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !!$json.halt }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Error Validación?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3200,
+        688
+      ],
+      "id": "if-error-validacion-001"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "get",
+        "propertyName": "existingOferta",
+        "key": "={{ $json.redisKey }}"
+      },
+      "name": "Redis - Obtener Oferta Existente",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        2528,
+        688
+      ],
+      "id": "1169aaca-7d19-4cf9-9041-45cfb886394c",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const existing = JSON.parse($json.existingOferta || '{}');\nconst intent = $json.intent;\nconst loadId = intent.id_carga;\nconst estadoInterno = $json.estadoInterno || existing.estado || 'abierta';\nconst followPayload = $json.followPayload;\nconst esNueva = !existing.id_carga;\n\n// Si es consulta y no existe, error\nif ($json.soloConsulta && esNueva) {\n  return [{\n    context: $json.context,\n    responseMessage: `No encontré información de la oferta ${loadId}. ¿Podrías verificar el ID?`,\n    halt: true,\n    accion: 'consultar'\n  }];\n}\n\n// Si es consulta y existe, devolver info\nif ($json.soloConsulta && !esNueva) {\n  let msg = `📋 Oferta ${loadId}:\\n\\n`;\n  msg += `Estado: ${existing.estado || 'abierta'}\\n`;\n  if (existing.tarifa_ofertada) msg += `Tarifa Follow GO: ${existing.moneda_pago || 'ARS'} ${existing.tarifa_ofertada}\\n`;\n  if (existing.tarifa_transportista) msg += `Tu última propuesta: ${existing.moneda_pago || 'ARS'} ${existing.tarifa_transportista}\\n`;\n  if (existing.condicion_pago) msg += `Condición: ${existing.condicion_pago}\\n`;\n  msg += `\\n¿Deseas reservar, contraofertar o rechazar esta carga?`;\n  \n  return [{\n    context: $json.context,\n    responseMessage: msg,\n    halt: true,\n    accion: 'consultar'\n  }];\n}\n\n// Si es primera interacción con esta carga, inicializar\nif (esNueva && !$json.soloConsulta) {\n  existing.id_carga = loadId;\n  existing.id_oferta = intent.id_oferta || loadId;\n  existing.estado = 'abierta';\n  existing.historial_acciones = [];\n}\n\n// Incrementar revisión\nconst revision = (existing.revision || 0) + (['contraoferta','recontraoferta'].includes($json.accion) ? 1 : 0);\n\n// Construir objeto de oferta según documento B.4.1\nconst ofertaData = {\n  id_carga: loadId,\n  id_oferta: intent.id_oferta || loadId,\n  estado: estadoInterno,\n  // CRÍTICO: tarifa_ofertada solo se setea la primera vez (viene de Follow GO)\n  tarifa_ofertada: existing.tarifa_ofertada || null,\n  // CRÍTICO: tarifa_transportista es la última contraoferta\n  tarifa_transportista: followPayload?.tarifa_propuesta || existing.tarifa_transportista || null,\n  condicion_pago: followPayload?.condicion_pago || existing.condicion_pago || null,\n  anticipo_porcentaje: followPayload?.anticipo_porcentaje ?? existing.anticipo_porcentaje ?? null,\n  moneda_pago: followPayload?.moneda_pago || existing.moneda_pago || null,\n  pais_pago: followPayload?.pais_pago || existing.pais_pago || null,\n  revision,\n  historial_acciones: [\n    {\n      accion: $json.accion,\n      fecha: new Date($json.context.timestamp).toISOString(),\n      texto: $json.context.text,\n      revision\n    },\n    ...(existing.historial_acciones || [])\n  ].slice(0, 20),\n  ultimo_mensaje: $json.context.text,\n  timestamp_actualizacion: new Date($json.context.timestamp).toISOString()\n};\n\n// Agregar revisión al payload de Follow GO si aplica\nif (followPayload && revision > 0) {\n  followPayload.revision = revision;\n}\n\nreturn [{\n  context: $json.context,\n  redisKey: $json.redisKey,\n  ofertaData: JSON.stringify(ofertaData),\n  followPayload,\n  accion: $json.accion,\n  estadoInterno,\n  revision\n}];"
+      },
+      "name": "Function - Construir Oferta Redis",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2736,
+        688
+      ],
+      "id": "07e5039a-1800-47a1-b895-790bc7d52940"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "set",
+        "key": "={{ $json.redisKey }}",
+        "value": "={{ $json.ofertaData }}",
+        "options": {
+          "expire": true,
+          "expireTime": 2592000
+        }
+      },
+      "name": "Redis - Guardar Estado",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        688
+      ],
+      "id": "32889283-9a50-48ac-b8ef-a54f9024d10c",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "sadd",
+        "key": "={{ `transportista:${$json.context.telefono}:ofertas_index` }}",
+        "value": "={{ $json.intent.id_carga }}"
+      },
+      "name": "Redis - Actualizar Índice",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        3104,
+        688
+      ],
+      "id": "redis-index-001",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !!$json.followPayload }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Enviar a Follow GO?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3296,
+        688
+      ],
+      "id": "ad260b2a-7b92-42d4-a596-abbd09565217"
+    },
+    {
+      "parameters": {
+        "functionCode": "const followPayload = $json.followPayload;\nconst accion = $json.accion;\nconst context = $json.context;\n\n// Determinar endpoint según acción\nlet endpoint = '';\nlet method = 'POST';\nlet payload = followPayload;\n\nif (accion === 'reservar') {\n  // Reservar carga - PUT /api/carga/reserva-carga\n  endpoint = '/api/carga/reserva-carga';\n  method = 'PUT';\n  payload = {\n    id_carga: followPayload.id_carga,\n    id_transportista: followPayload.id_transportista,\n    tarifa_propuesta: followPayload.tarifa_propuesta || null,\n    condicion_pago: followPayload.condicion_pago || 'a_descarga',\n    anticipo_porcentaje: followPayload.anticipo_porcentaje || 0,\n    moneda_pago: followPayload.moneda_pago || 'ARS',\n    pais_pago: followPayload.pais_pago || 'AR',\n    observaciones: followPayload.observaciones || 'Reserva registrada, pendiente de confirmación del dador'\n  };\n} else if (['contraoferta', 'recontraoferta'].includes(accion)) {\n  // Crear contraoferta - POST /api/contraoferta/guardar\n  endpoint = '/api/contraoferta/guardar';\n  method = 'POST';\n  payload = {\n    id_carga: followPayload.id_carga,\n    id_transportista: followPayload.id_transportista,\n    tarifa_propuesta: followPayload.tarifa_propuesta,\n    condicion_pago: followPayload.condicion_pago,\n    anticipo_porcentaje: followPayload.anticipo_porcentaje || 0,\n    moneda_pago: followPayload.moneda_pago,\n    pais_pago: followPayload.pais_pago,\n    revision: followPayload.revision || 0,\n    observaciones: followPayload.observaciones || 'Contraoferta registrada'\n  };\n} else if (accion === 'rechazar') {\n  // Rechazar - no hay endpoint específico, usar reserva-carga con estado rechazado\n  endpoint = '/api/carga/reserva-carga';\n  method = 'PUT';\n  payload = {\n    id_carga: followPayload.id_carga,\n    id_transportista: followPayload.id_transportista,\n    estado_reserva: 'rechazada_por_transportista',\n    motivo_rechazo: followPayload.motivo_rechazo || 'Transportista rechazó la oferta'\n  };\n}\n\nreturn [{\n  ...$json,\n  followEndpoint: endpoint,\n  followMethod: method,\n  followPayload: payload\n}];"
+      },
+      "name": "Function - Preparar Llamada Follow GO",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        3168,
+        688
+      ],
+      "id": "function-preparar-follow-go-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "={{ $json.followMethod || 'POST' }}",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + $json.followEndpoint }}",
+        "jsonParameters": true,
+        "options": {
+          "body": "={{ $json.followPayload }}",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Source": "FollowIA-n8n",
+            "X-Transportista": "={{ $json.context.userId }}",
+            "X-Channel": "={{ $json.context.channel }}"
+          },
+          "timeout": 10000
+        }
+      },
+      "name": "HTTP - Follow GO",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        3392,
+        688
+      ],
+      "id": "5d74e6bc-b0a5-41b5-b78d-ef2a368d4bef"
+    },
+    {
+      "parameters": {
+        "functionCode": "const accion = $json.accion;\nlet msg;\n\nif ($json.halt) {\n  msg = $json.responseMessage;\n} else if (accion === 'consultar' || accion === 'informacion_oferta') {\n  msg = 'Te mantengo informado. Puedes consultar cualquier oferta indicando su ID o preguntar por todas tus ofertas activas.';\n} else if (accion === 'reservar') {\n  msg = '✅ Registré tu reserva. Queda pendiente de confirmación del dador y del operador humano. Te avisaré cuando tengamos novedades.';\n} else if (accion === 'contraoferta') {\n  const detalles = $json.followPayload;\n  msg = `✅ Recibí tu contraoferta:\\n\\n💰 Tarifa: ${detalles.moneda_pago} ${detalles.tarifa_propuesta}\\n📋 Condición: ${detalles.condicion_pago}`;\n  if (detalles.anticipo_porcentaje > 0) {\n    msg += `\\n🔄 Anticipo: ${detalles.anticipo_porcentaje}%`;\n  }\n  msg += `\\n🌎 País de pago: ${detalles.pais_pago}\\n`;\n  if (detalles.revision) {\n    msg += `\\n📝 Revisión: ${detalles.revision}\\n`;\n  }\n  msg += `\\nLa enviaremos al equipo para revisión junto con otras propuestas. Te mantendremos informado.`;\n} else if (accion === 'recontraoferta') {\n  const rev = $json.followPayload?.revision || $json.revision || 0;\n  msg = `✅ Registré tu nueva contraoferta (revisión ${rev}). El equipo la evaluará y te responderemos pronto.`;\n} else if (accion === 'rechazar') {\n  msg = '✅ Anotamos que rechazaste la oferta. ¿Te interesa que te enviemos otras cargas disponibles en tu zona?';\n} else {\n  msg = 'Registro actualizado. Queda pendiente de revisión por el equipo.';\n}\n\n// IMPORTANTE: NUNCA comunicar \"cerrado\" o \"ganó la carga\"\nreturn [{\n  context: $json.context,\n  responseMessage: msg,\n  followPayload: $json.followPayload,\n  accion,\n  followGoRespuesta: $json.body || null\n}];"
+      },
+      "name": "Function - Mensaje Transportista",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2256,
+        -304
+      ],
+      "id": "8fbb9656-b176-4fdc-beeb-04feb6de554a"
+    },
+    {
+      "parameters": {
+        "rules": [
+          {
+            "type": "string",
+            "value1": "={{ $json.context.channel }}",
+            "operation": "equal",
+            "value2": "whatsapp"
+          },
+          {
+            "type": "string",
+            "value1": "={{ $json.context.channel }}",
+            "operation": "equal",
+            "value2": "telegram"
+          }
+        ],
+        "fallbackOutput": 2
+      },
+      "name": "Switch - Canal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        2512,
+        -336
+      ],
+      "id": "60f16720-0318-48a3-be68-354610baf4a1"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://graph.facebook.com/v16.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "jsonParameters": true,
+        "options": {
+          "body": {
+            "messaging_product": "whatsapp",
+            "to": "={{ $json.context.userId }}",
+            "type": "text",
+            "text": {
+              "body": "={{ $json.responseMessage }}"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer {{$env.WHATSAPP_API_TOKEN}}"
+          }
+        }
+      },
+      "name": "HTTP - Responder WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        3152,
+        -544
+      ],
+      "id": "f754392c-f5c3-419f-ae36-2b2ea6d1ed91"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.telegram.org/bot{{$env.TELEGRAM_BOT_TOKEN}}/sendMessage",
+        "jsonParameters": true,
+        "options": {
+          "body": {
+            "chat_id": "={{ $json.context.userId }}",
+            "text": "={{ $json.responseMessage }}",
+            "parse_mode": "HTML"
+          }
+        }
+      },
+      "name": "HTTP - Responder Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        3152,
+        -320
+      ],
+      "id": "553597ba-0ff7-4ab7-a419-5291cc5ec334"
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ \n  data: { \n    status: 'ok', \n    channel: $json.context.channel, \n    message: $json.responseMessage,\n    accion: $json.accion,\n    timestamp: new Date().toISOString()\n  } \n}];"
+      },
+      "name": "Function - Responder Webhook",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        3152,
+        -80
+      ],
+      "id": "6080d471-60c4-49e1-8fd7-b48c7fa0a557"
+    },
+    {
+      "parameters": {
+        "content": "## 00 - Descripción General\n**Este workflow procesa mensajes de transportistas desde WhatsApp/Telegram.\nLa IA entiende la intención (reservar, contraofertar, rechazar, consultar).\nSe valida ANTES de procesar, se estructura, se actualiza Redis y se envían estados \"pendientes\" a Follow GO.\nNunca se cierra una carga aquí: el cierre siempre lo hace el operador.**\n\n**CORRECCIONES APLICADAS:**\n✅ Validación de catálogos ANTES de construir payload\n✅ tarifa_ofertada se mantiene sin cambios (solo Follow GO la setea)\n✅ tarifa_transportista refleja última contraoferta\n✅ Índice de ofertas con SADD para consultas múltiples",
+        "height": 880,
+        "width": 304,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -784,
+        -544
+      ],
+      "typeVersion": 1,
+      "id": "97cc3ba8-3841-4200-a502-7c76a723d12c",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## 01 - Webhook Entrada \n**Recibe mensajes desde WhatsApp/Telegram usando followia/b41/:channel.\nNormaliza: canal, userId, texto y adjuntos.**",
+        "height": 480,
+        "width": 720
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -400,
+        -352
+      ],
+      "typeVersion": 1,
+      "id": "4563c2a2-588c-4adf-a4c6-e227bea2755c",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## 02 – Estado Actual + Catálogos + Usuario\n**Lee estado previo desde Redis (si existe).\nObtiene catálogos desde Follow GO por entidad:\n• GET /api/moneda/listado\n• GET /api/pais/listado\n• GET /api/enumeraciones/forma-pago\n\nBusca usuario por teléfono:\n• GET /api/usuario/buscarPorTelefono\n\nSi falla → usa defaults. \nPrepara context + catalogs + usuario para la IA.\n\n✅ ACTUALIZADO: Catálogos por entidad según Swagger**",
+        "height": 480,
+        "width": 704,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        320,
+        -352
+      ],
+      "typeVersion": 1,
+      "id": "3d2dc66b-88ed-46a3-9767-e5600c90f989",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## 03 – IA: Interpretación de Intención\n**Gemini devuelve JSON estructurado:\n• accion (reservar / contraoferta / rechazar / consultar / solicitar_datos)\n• id_carga, id_oferta\n• tarifa, condición de pago, anticipo, moneda, país, motivo\n\nSólo interpreta. No toma decisiones ni cierra cargas.**\n\n**✅ NUEVO NODO: Validar Datos Completos**\n**Valida catálogos ANTES de procesar**",
+        "height": 480,
+        "width": 768,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1024,
+        -352
+      ],
+      "typeVersion": 1,
+      "id": "5252c930-f798-4c4a-9f40-9de25b4270d8",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## 04 – Validación & Actualización de Estado\n**✅ CRÍTICO: Validación temprana agregada**\n\nSi faltan datos → responde pidiendo info adicional\nSi hay errores de catálogos → responde con mensaje claro\nSi está todo OK:\n• construye newState (estado interno, tarifas, revision++, history)\n• ✅ tarifa_ofertada NO se modifica (solo Follow GO la setea)\n• ✅ tarifa_transportista = última contraoferta\n• guarda en Redis\n• ✅ actualiza índice con SADD",
+        "height": 1232,
+        "width": 1008,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1568,
+        -352
+      ],
+      "typeVersion": 1,
+      "id": "2deaba65-b354-469d-bd5e-d9ce795e014c",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## 05 – Follow GO (solo si corresponde)\n**Si followPayload existe (reserva/contraoferta/rechazo):\n• Determina endpoint según acción:\n  - Reservar: PUT /api/carga/reserva-carga\n  - Contraoferta: POST /api/contraoferta/guardar\n  - Rechazar: PUT /api/carga/reserva-carga (con estado rechazado)\n• envía a Follow GO con estado pendiente\n• incluye headers de trazabilidad\n• timeout 10 segundos\n\n✅ ACTUALIZADO: Endpoints según Swagger\nNUNCA envía estado cerrado/asignado**",
+        "height": 720,
+        "width": 1072,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2416,
+        160
+      ],
+      "typeVersion": 1,
+      "id": "7c7f8365-d33a-4e88-805f-ab84ebeb1fc2",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## 06 – Respuesta al Transportista\n**Genera mensaje según acción:\n• Confirmación de reserva PENDIENTE\n• Confirmación de contraoferta PENDIENTE\n• Aviso de rechazo registrado\n• Info de consulta\n• Solicitud de datos faltantes\n\n✅ CORRECCIÓN: Sintaxis HTTP corregida (jsonParameters + options.body)**",
+        "height": 912,
+        "width": 1056,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2416,
+        -752
+      ],
+      "typeVersion": 1,
+      "id": "0c608cae-4b4b-40b0-ad34-552f1432a256",
+      "name": "Sticky Note6"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Inbound B4.1": {
+      "main": [
+        [
+          {
+            "node": "Function - Normalizar Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Normalizar Entrada": {
+      "main": [
+        [
+          {
+            "node": "Redis - Registrar Conversación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Monedas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Países",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Formas Pago",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Modalidad Pago",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Estados Carga",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Estados Contraoferta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Obtener Motivos Rechazo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Buscar Usuario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Monedas": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Países": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Formas Pago": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Modalidad Pago": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Estados Carga": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Estados Contraoferta": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Obtener Motivos Rechazo": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Buscar Usuario": {
+      "main": [
+        [
+          {
+            "node": "Function - Consolidar Catálogos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Consolidar Catálogos": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Analizar Intención",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Analizar Intención": {
+      "main": [
+        [
+          {
+            "node": "Function - Parsear Intención",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Parsear Intención": {
+      "main": [
+        [
+          {
+            "node": "Function - Validar Datos Completos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Validar Datos Completos": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Solicitar Datos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Solicitar Datos?": {
+      "main": [
+        [
+          {
+            "node": "Function - Responder Solicitud Datos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF - Consultar Múltiples Ofertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Consultar Múltiples Ofertas": {
+      "main": [
+        [
+          {
+            "node": "Function - Preparar Consulta Múltiple",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF - Falta ID de carga",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Preparar Consulta Múltiple": {
+      "main": [
+        [
+          {
+            "node": "Function - Simplificar Consulta Múltiple",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Simplificar Consulta Múltiple": {
+      "main": [
+        [
+          {
+            "node": "Function - Mensaje Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Responder Solicitud Datos": {
+      "main": [
+        [
+          {
+            "node": "Function - Mensaje Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Falta ID de carga": {
+      "main": [
+        [
+          {
+            "node": "Function - Solicitar ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Function - Preparar Actualización",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Solicitar ID": {
+      "main": [
+        [
+          {
+            "node": "Function - Mensaje Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Preparar Actualización": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Acción que Modifica?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Acción que Modifica?": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Consultar Carga",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis - Obtener Oferta Existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Consultar Carga": {
+      "main": [
+        [
+          {
+            "node": "Function - Validar Carga",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Validar Carga": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Error Validación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Error Validación?": {
+      "main": [
+        [
+          {
+            "node": "Function - Mensaje Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis - Obtener Oferta Existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Obtener Oferta Existente": {
+      "main": [
+        [
+          {
+            "node": "Function - Construir Oferta Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Construir Oferta Redis": {
+      "main": [
+        [
+          {
+            "node": "Redis - Guardar Estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Guardar Estado": {
+      "main": [
+        [
+          {
+            "node": "Redis - Actualizar Índice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Actualizar Índice": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Enviar a Follow GO?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Enviar a Follow GO?": {
+      "main": [
+        [
+          [
+            {
+              "node": "Function - Mensaje Transportista",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ],
+        [
+          {
+            "node": "Function - Preparar Llamada Follow GO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Preparar Llamada Follow GO": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Follow GO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Follow GO": {
+      "main": [
+        [
+          {
+            "node": "Function - Mensaje Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Mensaje Transportista": {
+      "main": [
+        [
+          {
+            "node": "Switch - Canal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Canal": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Responder WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Responder Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Function - Responder Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "CORREGIDO-v1",
+  "meta": {
+    "instanceId": "followia-corregido"
+  },
+  "id": "B41-Ofertas-CORREGIDO",
+  "tags": [
+    "b4.1",
+    "ofertas",
+    "corregido"
+  ]
+}

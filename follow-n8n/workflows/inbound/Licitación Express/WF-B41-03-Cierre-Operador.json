@@ -1,0 +1,581 @@
+{
+  "name": "B.4.1 - Cierre Operador v2 (CORREGIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "followia/b41/operator/close",
+        "options": {
+          "responseCode": 200,
+          "responseMode": "lastNode",
+          "responseContentType": "application/json"
+        }
+      },
+      "name": "Webhook Operador Cierre",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1872,
+        16
+      ],
+      "id": "26bf45a1-2b34-4abc-bea3-2a038a1e3b77",
+      "webhookId": "0ab3a0b2-4c68-49e4-a15c-982b6b6a5815"
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $json.body || $json;\nconst channel = (body.channel || 'whatsapp').toLowerCase();\nconst userId = body.userId || body.transportista || body.numero || body.phone;\n\nif (!userId) { throw new Error('Falta userId del transportista'); }\nif (!body.id_carga) { throw new Error('Falta id_carga'); }\nif (!body.estado_final) { throw new Error('Falta estado_final'); }\n\nconst estadoFinalInput = body.estado_final.toLowerCase();\nconst finalState = estadoFinalInput === 'asignada' ? 'cerrada' : 'no_adjudicada';\n\n// Normalizar teléfono para Redis key\nconst telefonoNormalizado = userId.replace(/[^0-9+]/g, '');\nconst redisKey = `transportista:${telefonoNormalizado}:ofertas:${body.id_carga}`;\n\nreturn [{\n  context: {\n    channel,\n    userId,\n    telefono: telefonoNormalizado,\n    idCarga: body.id_carga,\n    finalState,\n    estadoFinalInput,\n    notify: Boolean(body.notificar),\n    mensajeTransportista: body.mensaje_transportista || '',\n    operador: body.operador || 'operador',\n    notificarNoAdjudicados: Boolean(body.notificar_otros)\n  },\n  redisKey\n}];"
+      },
+      "name": "Function - Validar Operador",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -1600,
+        16
+      ],
+      "id": "1f08d1cc-2a64-4daf-95d0-d6cd6b021b5e"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "get",
+        "propertyName": "ofertaData",
+        "key": "={{ $json.redisKey }}"
+      },
+      "name": "Redis - Obtener Estado Operador",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -1424,
+        16
+      ],
+      "id": "e3eec5a0-463b-4cf8-b224-0cdf6faa10e7",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const oferta = JSON.parse($json.ofertaData || '{}');\nconst ctx = $json.context;\n\n// ✅ CORRECCIÓN CRÍTICA: Validar que la oferta existe\nif (!oferta.id_carga) {\n  return [{\n    data: {\n      ok: false,\n      error: `No existe la carga ${ctx.idCarga} para el transportista ${ctx.telefono}`,\n      id_carga: ctx.idCarga,\n      transportista: ctx.telefono\n    },\n    errorResponse: true\n  }];\n}\n\n// Actualizar oferta con cierre\nconst ofertaActualizada = {\n  ...oferta,\n  estado: ctx.finalState,\n  cierre_operador: {\n    estado_original: ctx.estadoFinalInput,\n    operador: ctx.operador,\n    fecha: new Date().toISOString()\n  },\n  historial_acciones: [\n    { \n      accion: 'cierre_operador', \n      estado: ctx.finalState, \n      fecha: new Date().toISOString(),\n      operador: ctx.operador\n    },\n    ...(oferta.historial_acciones || [])\n  ].slice(0, 20),\n  timestamp_actualizacion: new Date().toISOString()\n};\n\nconst mensajeDefault = ctx.finalState === 'cerrada' \n  ? '🎉 ¡Felicitaciones! Tu oferta fue aceptada. El coordinador se contactará contigo para confirmar los detalles del viaje.'\n  : '📋 La carga fue asignada a otro transportista. Gracias por tu participación. ¿Te interesa que te enviemos otras cargas disponibles?';\n\nconst transportistaMessage = ctx.mensajeTransportista || mensajeDefault;\n\nreturn [{\n  context: ctx,\n  redisKey: $json.redisKey,\n  ofertaData: JSON.stringify(ofertaActualizada),\n  notify: ctx.notify,\n  transportistaMessage,\n  responseMessage: `Estado ${ctx.finalState} registrado para ${ctx.idCarga} (operador: ${ctx.operador})`,\n  errorResponse: false\n}];"
+      },
+      "name": "Function - Actualizar Cierre",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -1248,
+        16
+      ],
+      "id": "ed6b470e-98e3-42f5-a1d4-7f1ab92746e7"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.errorResponse }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -1056,
+        16
+      ],
+      "id": "error-check-001"
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ data: $json.data }];"
+      },
+      "name": "Function - Retornar Error",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -864,
+        -128
+      ],
+      "id": "error-return-001"
+    },
+    {
+      "parameters": {
+        "host": "={{ $env.REDIS_HOST || '127.0.0.1' }}",
+        "port": "={{ $env.REDIS_PORT || 6379 }}",
+        "password": "={{ $env.REDIS_PASSWORD || 'FollowRedis2026' }}",
+        "database": 0,
+        "command": "set",
+        "key": "={{ $json.redisKey }}",
+        "value": "={{ $json.ofertaData }}",
+        "options": {
+          "expire": true,
+          "expireTime": 7776000
+        }
+      },
+      "name": "Redis - Guardar Estado Operador",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -864,
+        160
+      ],
+      "id": "3b12ccdc-1e91-4bc5-96d3-59ba0eb2b20c",
+      "credentials": {
+        "redis": {
+          "id": "followia-redis",
+          "name": "FollowIA Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.context.estadoFinalInput }}",
+              "value2": "asignada"
+            }
+          ]
+        }
+      },
+      "name": "IF - ¿Asignar Carga?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        160
+      ],
+      "id": "if-asignar-carga-001"
+    },
+    {
+      "parameters": {
+        "functionCode": "const oferta = JSON.parse($json.ofertaData || '{}');\nconst ctx = $json.context;\n\n// Preparar payload para asignar carga\nconst payloadAsignar = {\n  id_carga: ctx.idCarga,\n  id_transportista: oferta.id_transportista || ctx.userId,\n  tarifa_final: oferta.tarifa_transportista || oferta.tarifa_ofertada || null,\n  condicion_pago: oferta.condicion_pago || null,\n  anticipo_porcentaje: oferta.anticipo_porcentaje || null,\n  moneda_pago: oferta.moneda_pago || null,\n  pais_pago: oferta.pais_pago || null,\n  operador: ctx.operador,\n  observaciones: `Carga asignada por operador ${ctx.operador} el ${new Date().toISOString()}`\n};\n\nreturn [{\n  ...$json,\n  payloadAsignar\n}];"
+      },
+      "name": "Function - Preparar Asignación",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        80
+      ],
+      "id": "function-preparar-asignacion-001"
+    },
+    {
+      "parameters": {
+        "requestMethod": "PUT",
+        "url": "={{ ($env.FOLLOW_GO_BASE_URL || 'https://test.followlsn.com') + '/api/carga/asignar' }}",
+        "jsonParameters": true,
+        "options": {
+          "body": "={{ $json.payloadAsignar }}",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Source": "FollowIA-n8n",
+            "X-Operador": "={{ $json.context.operador }}",
+            "X-Channel": "={{ $json.context.channel }}"
+          },
+          "timeout": 10000
+        }
+      },
+      "name": "HTTP - Asignar Carga Follow GO",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        80
+      ],
+      "id": "http-asignar-carga-001"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.notify }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "name": "IF - Notificar Transportista",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        240
+      ],
+      "id": "a0f570f8-49fb-4283-be4d-29b8f8a37a6f"
+    },
+    {
+      "parameters": {
+        "rules": [
+          {
+            "type": "string",
+            "value1": "={{ $json.context.channel }}",
+            "operation": "equal",
+            "value2": "whatsapp"
+          },
+          {
+            "type": "string",
+            "value1": "={{ $json.context.channel }}",
+            "operation": "equal",
+            "value2": "telegram"
+          }
+        ],
+        "fallbackOutput": 2
+      },
+      "name": "Switch - Canal Cierre",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        144
+      ],
+      "id": "5375ae1c-2e2a-4bcc-aa25-44bf01d01c66"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://graph.facebook.com/v16.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "jsonParameters": true,
+        "options": {
+          "body": {
+            "messaging_product": "whatsapp",
+            "to": "={{ $json.context.userId }}",
+            "type": "text",
+            "text": {
+              "body": "={{ $json.transportistaMessage }}"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer {{$env.WHATSAPP_API_TOKEN}}"
+          }
+        }
+      },
+      "name": "HTTP - Notificar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        0
+      ],
+      "id": "77dc93ac-e743-46b3-8c8d-b9f12f86b480"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.telegram.org/bot{{$env.TELEGRAM_BOT_TOKEN}}/sendMessage",
+        "jsonParameters": true,
+        "options": {
+          "body": {
+            "chat_id": "={{ $json.context.userId }}",
+            "text": "={{ $json.transportistaMessage }}",
+            "parse_mode": "HTML"
+          }
+        }
+      },
+      "name": "HTTP - Notificar Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        160
+      ],
+      "id": "5a78d0a5-32d9-44e8-a5c3-c31469cfbf58"
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ \n  data: { \n    status: 'ok', \n    message: $json.responseMessage, \n    notified: $json.notify,\n    timestamp: new Date().toISOString()\n  } \n}];"
+      },
+      "name": "Function - Respuesta Operador",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        64,
+        304
+      ],
+      "id": "80a0a764-3882-465a-b7f4-55f3b0372d13"
+    },
+    {
+      "parameters": {
+        "content": "## 00 – Descripción General\n**Este workflow permite cerrar oficialmente una carga.\nSolo el operador puede adjudicar o rechazar definitivamente.\nTraduce estado_final a estado interno (cerrada / no_adjudicada),\nactualiza Redis y opcionalmente notifica al transportista.**\n\n**CORRECCIONES APLICADAS:**\n✅ Validación de existencia de oferta\n✅ Sintaxis HTTP corregida (jsonParameters + options)\n✅ TTL 90 días para datos cerrados\n✅ Respuesta de error estructurada si oferta no existe",
+        "height": 640,
+        "width": 176,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2208,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "e9fdb47f-9443-470a-a734-bb2c08ebc731",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## 01 – Webhook Entrada\n**Recibe la orden del operador desde el backend:\n\n• userId del transportista\n• id_carga a cerrar\n• estado_final (asignada / rechazada / desestimada)\n• notificar = true/false\n\nEste workflow solo se ejecuta manualmente desde el sistema del operador.**",
+        "height": 752,
+        "width": 288
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1936,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "92337424-1158-4a57-bb07-67a18bda7f37",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## 02 – Validación & Cierre Lógico\n**Valida datos del cierre (userId, id_carga, estado_final).\nObtiene estado previo desde Redis para mantener consistencia.\n\n✅ CORRECCIÓN CRÍTICA:\n• Si oferta NO existe → retorna error inmediato\n• No permite cerrar ofertas inexistentes\n\nTraduce estado_final del operador a estado interno:\n• asignada → cerrada\n• rechazada/desestimada → no_adjudicada\n\nPrepara estructura de cierre con auditoría y timestamp.**",
+        "height": 752,
+        "width": 528,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1632,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "4c8adc39-1157-4732-ac60-a80c58879657",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## 03 – Guardar Estado Final + Asignar\n**Actualiza la oferta en Redis con estado definitivo.\nIncluye:\n• estadoInterno final (cerrada / no_adjudicada)\n• operador que ejecutó el cierre\n• fecha/hora del cierre\n• historial previo preservado\n\nSi estado_final = \"asignada\":\n• Llama a PUT /api/carga/asignar en Follow GO\n• Asigna la carga al transportista elegido\n\nTTL: 90 días (7776000 segundos)\n\n✅ ACTUALIZADO: Endpoint de asignar según Swagger**",
+        "height": 752,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -928,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "fb1eabe3-5a8f-44b0-983c-1bc6b048413b",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## 04 – Notificación & Respuesta\n**Si notificar = true:\n• envía mensaje final al transportista por WhatsApp/Telegram\n• texto típico: \"La carga fue asignada\" o \"La carga ya no está disponible\"\n\n✅ CORRECCIÓN: Sintaxis HTTP correcta\n• jsonParameters: true\n• options.body con objeto JSON\n• options.headers con autenticación\n\nRetorna al operador:\n{ ok: true, finalState, id_carga, userId }\n\nFin del flujo: estado actualizado y cierre confirmado.**",
+        "height": 752,
+        "width": 848,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -672,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "4415ad69-ac35-4582-b664-a44354a48282",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Operador Cierre": {
+      "main": [
+        [
+          {
+            "node": "Function - Validar Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Validar Operador": {
+      "main": [
+        [
+          {
+            "node": "Redis - Obtener Estado Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Obtener Estado Operador": {
+      "main": [
+        [
+          {
+            "node": "Function - Actualizar Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Actualizar Cierre": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Error?": {
+      "main": [
+        [
+          {
+            "node": "Function - Retornar Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis - Guardar Estado Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Guardar Estado Operador": {
+      "main": [
+        [
+          {
+            "node": "IF - ¿Asignar Carga?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - ¿Asignar Carga?": {
+      "main": [
+        [
+          {
+            "node": "Function - Preparar Asignación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF - Notificar Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function - Preparar Asignación": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Asignar Carga Follow GO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Asignar Carga Follow GO": {
+      "main": [
+        [
+          {
+            "node": "IF - Notificar Transportista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Notificar Transportista": {
+      "main": [
+        [
+          [
+            {
+              "node": "Function - Respuesta Operador",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ],
+        [
+          {
+            "node": "Switch - Canal Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Canal Cierre": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Notificar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP - Notificar Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Function - Respuesta Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Notificar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Function - Respuesta Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Notificar Telegram": {
+      "main": [
+        [
+          {
+            "node": "Function - Respuesta Operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "CORREGIDO-v1",
+  "meta": {
+    "instanceId": "followia-corregido"
+  },
+  "id": "B41-Cierre-CORREGIDO",
+  "tags": [
+    "b4.1",
+    "cierre",
+    "corregido"
+  ]
+}
